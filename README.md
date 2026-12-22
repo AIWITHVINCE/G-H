@@ -95,30 +95,60 @@ npm run dev
 
 ## Production deployment
 
-Deploy the frontend and API as separate Vercel projects from the same Git
-repository:
+Deploy the frontend to Vercel and the FastAPI backend to Render. Use a hosted
+PostgreSQL database in the same Render region as the backend.
 
-1. Set the frontend project's Root Directory to `frontend`. Vercel detects
-   Next.js automatically. Set `BACKEND_API_URL` to the backend deployment
-   origin, without a trailing slash.
-2. Set the backend project's Root Directory to `backend`. Vercel detects the
-   FastAPI application in `app/main.py`. Configure `APP_ENV=production`,
-   `DATABASE_URL`, `FRONTEND_ORIGIN`, `SESSION_SECRET`, and `CRON_SECRET` in the
-   backend project's Production environment.
-3. Use a hosted PostgreSQL database. Apply migrations against it with
-   `alembic upgrade head`, then create the single admin account with
-   `python -m scripts.create_admin`. Provide `ADMIN_EMAIL` and `ADMIN_PASSWORD`
-   only to this one-off seed command; do not store the password in source
-   control.
-4. Deploy the backend, then the frontend. Sign in at `/admin/login` and set
-   the container price and store-open state in Settings before accepting
-   customer orders.
+### Render backend
 
-The backend's [vercel.json](./backend/vercel.json) schedules archived-order
-purging daily at 17:00 UTC (01:00 in Manila). Vercel sends the configured
-`CRON_SECRET` as a bearer token. Confirm the scheduled invocation in Vercel's
-Cron Jobs/Schedules logs after the first production run. Preview deployments
-do not run cron jobs.
+1. Create a Render PostgreSQL database and a **Web Service** connected to this
+   repository. Set the service's Root Directory to `backend`, runtime to
+   **Python 3**, build command to `pip install -e .`, and start command to
+   `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
+2. Set these environment variables on the Render web service:
+   - `APP_ENV=production`
+   - `DATABASE_URL`: the database's internal URL, using the
+     `postgresql+psycopg://` scheme (the project installs the `psycopg` driver).
+   - `FRONTEND_ORIGIN`: the deployed Vercel site origin, without a trailing
+     slash.
+   - `SESSION_SECRET`: a private random value with at least 32 characters.
+   - `CRON_SECRET`: a private random value for authorizing the purge job.
+3. After the first deploy, open the service Shell and run
+   `alembic upgrade head`.
+4. Create the admin account once with `python -m scripts.create_admin`, with
+   `ADMIN_EMAIL` and `ADMIN_PASSWORD` available to that command. Do not commit
+   credentials or leave the one-time password configured as an application
+   environment variable.
+
+### Vercel frontend
+
+1. Create a Vercel project connected to this repository with Root Directory
+   `frontend`. Vercel detects Next.js automatically.
+2. Set `BACKEND_API_URL` to the Render web service's public origin, without a
+   trailing slash. The frontend proxies `/api/*` to this URL, keeping admin
+   cookies same-origin in the browser.
+3. Deploy the frontend after setting the environment variable. If you use
+   preview deployments, configure `BACKEND_API_URL` there as well.
+
+### Initial setup and scheduled cleanup
+
+Sign in at the deployed `/admin/login`, open Settings, and save the container
+price and per-gallon delivery fee. Keep the store closed until its settings
+are correct, then explicitly enable orders when ready. Production settings are
+separate from local development data.
+
+The backend's [vercel.json](./backend/vercel.json) cron schedule only runs when
+the backend itself is deployed to Vercel. Since the backend is on Render, add a
+Render Cron Job using the same repository and backend root directory. Schedule
+it for `0 17 * * *` (01:00 in Manila) and run:
+
+```sh
+curl --fail --silent --show-error \
+  -H "Authorization: Bearer $CRON_SECRET" \
+  "$BACKEND_API_URL/api/cron/purge"
+```
+
+Set `CRON_SECRET` and `BACKEND_API_URL` on the cron job as well. Check its run
+logs after the first scheduled invocation.
 
 Run the browser end-to-end suite locally from `frontend` with
 `npm run test:e2e`; the tests use mocked API responses and do not modify a
