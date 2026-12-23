@@ -14,8 +14,8 @@ export const adminIdentity: AdminIdentity = {
 };
 
 export const storeSettings: StoreSettings = {
-  unit_price: 500,
-  delivery_fee: 700,
+  unit_price: 2500,
+  delivery_fee: 500,
   is_open: true,
 };
 

@@ -93,7 +93,7 @@ export function SettingsForm({
         <TextField
           error={form.formState.errors.delivery_fee?.message}
           inputMode="decimal"
-          label="Delivery fee (PHP)"
+          label="Delivery fee per gallon (PHP)"
           placeholder="5.00"
           required
           type="text"

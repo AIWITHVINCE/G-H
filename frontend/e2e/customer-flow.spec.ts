@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { fulfillJson, storeSettings } from "./fixtures";
 
-test("customer places a delivery order and tracks its progress", async ({ page }) => {
+test("customer places a delivery order and views its details without status", async ({ page }) => {
   let submittedOrder: unknown;
   await page.route("**/api/store", (route) => fulfillJson(route, storeSettings));
   await page.route("**/api/orders", async (route) => {
@@ -12,11 +12,10 @@ test("customer places a delivery order and tracks its progress", async ({ page }
       {
         tracking_code: "WRS-ABCD2345EFGH",
         quantity: 2,
-        unit_price: 500,
-        delivery_fee: 700,
-        total: 1700,
+        unit_price: 2500,
+        delivery_fee: 1000,
+        total: 6000,
         fulfillment: "DELIVERY",
-        status: "PLACED",
         created_at: "2026-12-22T06:00:00Z",
       },
       201,
@@ -27,11 +26,10 @@ test("customer places a delivery order and tracks its progress", async ({ page }
       tracking_code: "WRS-ABCD2345EFGH",
       customer_name: "Alex R.",
       quantity: 2,
-      unit_price: 500,
-      delivery_fee: 700,
-      total: 1700,
+      unit_price: 2500,
+      delivery_fee: 1000,
+      total: 6000,
       fulfillment: "DELIVERY",
-      status: "READY",
       admin_note: "Your order is ready to deliver.",
       created_at: "2026-12-22T06:00:00Z",
     }),
@@ -47,9 +45,11 @@ test("customer places a delivery order and tracks its progress", async ({ page }
   await page.getByRole("button", { name: "Continue" }).click();
 
   await expect(page.getByRole("heading", { name: "Confirm delivery" })).toBeVisible();
-  await expect(page.getByText(/Delivery adds ₱7\.00/)).toBeVisible();
-  await page.getByRole("button", { name: /Yes, add/ }).click();
-  await expect(page.locator(".summary-list")).toContainText("₱17.00");
+  await expect(
+    page.getByText(/Delivery adds ₱5\.00 per gallon × 2 gallons \(₱10\.00 total\)/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Yes, add ₱10.00" }).click();
+  await expect(page.locator(".summary-list")).toContainText("₱60.00");
   await expect(page.getByText("No online payment is needed.")).toBeVisible();
   await page.getByRole("button", { name: "Confirm order" }).click();
 
@@ -58,10 +58,11 @@ test("customer places a delivery order and tracks its progress", async ({ page }
     .poll(() => page.evaluate(() => localStorage.getItem("water-station-tracking-codes")))
     .toContain("WRS-ABCD2345EFGH");
   await page.getByRole("link", { name: "Track this order" }).click();
-  await expect(page.getByRole("heading", { name: "Your order status" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your order details" })).toBeVisible();
   await expect(page.getByText("Alex R.", { exact: true })).toBeVisible();
   await expect(page.getByText("Alex Rivera", { exact: true })).toHaveCount(0);
-  await expect(page.locator(".order-status")).toContainText("Ready to Deliver");
+  await expect(page.getByRole("heading", { name: "Progress" })).toHaveCount(0);
+  await expect(page.getByText(/Current status:/)).toHaveCount(0);
   await expect(page.getByText("Your order is ready to deliver.")).toBeVisible();
   expect(submittedOrder).toMatchObject({
     full_name: "Alex Rivera",
@@ -92,6 +93,8 @@ test("customer sees a readable message for non-JSON store errors", async ({ page
 
   await page.goto("/");
 
-  await expect(page.getByRole("alert")).toContainText("Store information is unavailable");
+  await expect(page.locator(".state-message[role='alert']")).toContainText(
+    "Store information is unavailable",
+  );
   await expect(page.getByText("Internal Server Error", { exact: true })).toBeVisible();
 });

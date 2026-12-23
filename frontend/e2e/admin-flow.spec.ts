@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import type { AdminOrder } from "../src/types/api";
 import {
   adminIdentity,
   archivedOrder,
@@ -10,6 +11,8 @@ import {
 } from "./fixtures";
 
 test("admin signs in, updates an order, archives and restores it", async ({ page }) => {
+  let submittedOrderUpdate: unknown;
+  const deliveryOrder: AdminOrder = { ...placedOrder, fulfillment: "DELIVERY" };
   await page.route("**/api/auth/login", (route) => fulfillJson(route, adminIdentity));
   await page.route("**/api/auth/me", (route) => fulfillJson(route, adminIdentity));
   await page.route("**/api/admin/dashboard", (route) =>
@@ -31,18 +34,18 @@ test("admin signs in, updates an order, archives and restores it", async ({ page
     }),
   );
   await page.route("**/api/admin/orders", (route) =>
-    fulfillJson(route, [placedOrder, completedOrder]),
+    fulfillJson(route, [deliveryOrder, completedOrder]),
   );
   await page.route("**/api/admin/orders?*", (route) =>
     fulfillJson(route, [archivedOrder]),
   );
-  await page.route("**/api/admin/orders/1", (route) =>
-    fulfillJson(route, {
-      ...placedOrder,
-      status: "NOTICED",
-      admin_note: "We saw your order.",
-    }),
-  );
+  await page.route("**/api/admin/orders/1", async (route) => {
+    submittedOrderUpdate = route.request().postDataJSON();
+    await fulfillJson(route, {
+      ...deliveryOrder,
+      status: "RECEIVED",
+    });
+  });
   await page.route("**/api/admin/orders/2/archive", (route) =>
     fulfillJson(route, completedOrder),
   );
@@ -69,10 +72,15 @@ test("admin signs in, updates an order, archives and restores it", async ({ page
   await page.goto("/admin/orders");
   await expect(page.getByText("Alex Rivera")).toBeVisible();
   const firstOrder = page.locator(".admin-order-card").first();
-  await firstOrder.locator("select").selectOption("NOTICED");
-  await firstOrder.locator("textarea").fill("We saw your order.");
-  await firstOrder.getByRole("button", { name: "Save update" }).click();
-  await expect(firstOrder.getByRole("button", { name: "Save update" })).toBeEnabled();
+  await expect(firstOrder.locator("select")).toHaveCount(0);
+  await expect(firstOrder.getByRole("button", { name: "Mark delivered" })).toBeVisible();
+  await expect(firstOrder.getByRole("button", { name: "Cancel order" })).toBeVisible();
+  await firstOrder.getByRole("button", { name: "Mark delivered" }).click();
+  expect(submittedOrderUpdate).toMatchObject({
+    status: "RECEIVED",
+    admin_note: "",
+  });
+  await expect(firstOrder.getByRole("button", { name: "Save note" })).toBeEnabled();
 
   const completed = page.locator(".admin-order-card").nth(1);
   await completed.getByRole("button", { name: "Archive order" }).click();

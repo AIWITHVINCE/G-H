@@ -132,9 +132,10 @@ PostgreSQL database in the same Render region as the backend.
 ### Initial setup and scheduled cleanup
 
 Sign in at the deployed `/admin/login`, open Settings, and save the container
-price and per-gallon delivery fee. Keep the store closed until its settings
-are correct, then explicitly enable orders when ready. Production settings are
-separate from local development data.
+price and delivery fee per gallon. Delivery fees are multiplied by the number
+of gallons in each order. Keep the store closed until its settings are correct,
+then explicitly enable orders when ready. Production settings are separate
+from local development data.
 
 The backend's [vercel.json](./backend/vercel.json) cron schedule only runs when
 the backend itself is deployed to Vercel. Since the backend is on Render, add a

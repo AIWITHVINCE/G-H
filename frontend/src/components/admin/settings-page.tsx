@@ -15,7 +15,7 @@ export function SettingsPage() {
   return (
     <div className="admin-page">
       <AdminPageHeading
-        description="Set the price and delivery fee for future orders, and choose whether the store is open."
+        description="Set the price per container, delivery fee per gallon, and whether the store is open."
         eyebrow="Admin"
         title="Settings"
       />

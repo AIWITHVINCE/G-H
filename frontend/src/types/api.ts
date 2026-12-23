@@ -28,7 +28,6 @@ export interface CreateOrderResponse {
   delivery_fee: number;
   total: number;
   fulfillment: Fulfillment;
-  status: OrderStatus;
   created_at: string;
 }
 
@@ -40,7 +39,6 @@ export interface TrackingOrder {
   delivery_fee: number;
   total: number;
   fulfillment: Fulfillment;
-  status: OrderStatus;
   admin_note: string;
   created_at: string;
 }

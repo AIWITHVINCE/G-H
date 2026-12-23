@@ -10,13 +10,6 @@ import { formatManilaDateTime } from "@/lib/formatters";
 import { formatAdminPhp, getDaysUntilPurge } from "@/lib/admin-formatters";
 import type { AdminOrder, OrderStatus, UpdateOrderRequest } from "@/types/api";
 
-const nextOrderStatus: Partial<Record<OrderStatus, OrderStatus>> = {
-  PLACED: "NOTICED",
-  NOTICED: "PROCESSING",
-  PROCESSING: "READY",
-  READY: "RECEIVED",
-};
-
 const statusNames: Record<OrderStatus, string> = {
   PLACED: "Order placed",
   NOTICED: "Order noticed",
@@ -33,18 +26,6 @@ function getStatusLabel(status: OrderStatus, fulfillment: AdminOrder["fulfillmen
   return statusNames[status];
 }
 
-function getEditableStatuses(status: OrderStatus): OrderStatus[] {
-  const statuses = [status];
-  const nextStatus = nextOrderStatus[status];
-  if (nextStatus) {
-    statuses.push(nextStatus);
-  }
-  if (status !== "RECEIVED" && status !== "CANCELLED") {
-    statuses.push("CANCELLED");
-  }
-  return statuses;
-}
-
 export function OrderCard({
   order,
   archived = false,
@@ -54,35 +35,49 @@ export function OrderCard({
   archived?: boolean;
   onChanged: () => void;
 }) {
-  const [selectedStatus, setSelectedStatus] = useState(order.status);
   const [adminNote, setAdminNote] = useState(order.admin_note);
   const [saving, setSaving] = useState(false);
-  const [confirmAction, setConfirmAction] = useState<"archive" | "restore" | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"archive" | "restore" | "cancel" | null>(
+    null,
+  );
   const [actionError, setActionError] = useState<string | null>(null);
 
-  async function saveOrder(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveStatus(status: OrderStatus): Promise<boolean> {
     setSaving(true);
     setActionError(null);
     const request: UpdateOrderRequest = {
-      status: selectedStatus,
+      status,
       admin_note: adminNote,
     };
     try {
       await apiPatch<AdminOrder, UpdateOrderRequest>(`/admin/orders/${order.id}`, request);
       onChanged();
+      return true;
     } catch (error: unknown) {
       setActionError(error instanceof Error ? error.message : "The order could not be updated.");
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
-  async function runArchiveAction() {
+  async function saveOrder(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await saveStatus(order.status);
+  }
+
+  async function runOrderAction() {
     if (!confirmAction) {
       return;
     }
     const action = confirmAction;
+    if (action === "cancel") {
+      if (await saveStatus("CANCELLED")) {
+        setConfirmAction(null);
+      }
+      return;
+    }
+
     setSaving(true);
     setActionError(null);
     try {
@@ -90,9 +85,8 @@ export function OrderCard({
       setConfirmAction(null);
       onChanged();
     } catch (error: unknown) {
-      setActionError(
-        error instanceof Error ? error.message : `The order could not be ${action}d.`,
-      );
+      const actionLabel = action === "archive" ? "archived" : "restored";
+      setActionError(error instanceof Error ? error.message : `The order could not be ${actionLabel}.`);
     } finally {
       setSaving(false);
     }
@@ -143,46 +137,69 @@ export function OrderCard({
             : `${daysUntilPurge} ${daysUntilPurge === 1 ? "day" : "days"} until deletion.`}
         </div>
       ) : (
-        <form className="admin-form admin-order-update" onSubmit={saveOrder}>
-          <label className="form-field">
-            <span className="form-field__label">Update status</span>
-            <select
-              className="form-field__input"
-              onChange={(event) => setSelectedStatus(event.target.value as OrderStatus)}
-              value={selectedStatus}
-            >
-              {getEditableStatuses(order.status).map((status) => (
-                <option key={status} value={status}>
-                  {getStatusLabel(status, order.fulfillment)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="form-field">
-            <span className="form-field__label">Note for customer</span>
-            <textarea
-              className="form-field__input admin-textarea"
-              maxLength={200}
-              onChange={(event) => setAdminNote(event.target.value)}
-              value={adminNote}
-            />
-            <span className="form-field__helper">{adminNote.length}/200 characters</span>
-          </label>
-          <Button disabled={saving} type="submit">
-            {saving ? "Saving..." : "Save update"}
-          </Button>
-        </form>
+        <>
+          <form className="admin-form admin-order-update" onSubmit={saveOrder}>
+            <label className="form-field">
+              <span className="form-field__label">Note for customer</span>
+              <textarea
+                className="form-field__input admin-textarea"
+                maxLength={200}
+                onChange={(event) => setAdminNote(event.target.value)}
+                value={adminNote}
+              />
+              <span className="form-field__helper">{adminNote.length}/200 characters</span>
+            </label>
+            <Button disabled={saving} type="submit">
+              {saving ? "Saving..." : "Save note"}
+            </Button>
+          </form>
+          {order.status !== "RECEIVED" && order.status !== "CANCELLED" ? (
+            <div className="admin-actions">
+              <Button disabled={saving} onClick={() => saveStatus("RECEIVED")}>
+                {saving
+                  ? "Saving..."
+                  : order.fulfillment === "DELIVERY"
+                    ? "Mark delivered"
+                    : "Mark picked up"}
+              </Button>
+              <Button
+                disabled={saving}
+                onClick={() => setConfirmAction("cancel")}
+                variant="secondary"
+              >
+                Cancel order
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
 
       {actionError ? (
         <StateMessage description={actionError} state="error" title="Update failed" />
+      ) : null}
+      {!archived && confirmAction === "cancel" ? (
+        <div className="confirm-action">
+          <p>Cancel this order? It will not be recorded as income.</p>
+          <div className="admin-actions">
+            <Button disabled={saving} onClick={runOrderAction}>
+              Confirm cancellation
+            </Button>
+            <Button
+              disabled={saving}
+              onClick={() => setConfirmAction(null)}
+              variant="secondary"
+            >
+              Keep order
+            </Button>
+          </div>
+        </div>
       ) : null}
       {archived ? (
         confirmAction === "restore" ? (
           <div className="confirm-action">
             <p>Restore this order to the active orders list?</p>
             <div className="admin-actions">
-              <Button disabled={saving} onClick={runArchiveAction}>
+              <Button disabled={saving} onClick={runOrderAction}>
                 Confirm restore
               </Button>
               <Button
@@ -208,7 +225,7 @@ export function OrderCard({
           <div className="confirm-action">
             <p>Archive this order? It will be permanently deleted after three days.</p>
             <div className="admin-actions">
-              <Button disabled={saving} onClick={runArchiveAction}>
+              <Button disabled={saving} onClick={runOrderAction}>
                 Confirm archive
               </Button>
               <Button

@@ -64,7 +64,8 @@ function getOrderTotal(
     return null;
   }
   const total =
-    quantity * store.unit_price + (fulfillment === "DELIVERY" ? store.delivery_fee : 0);
+    quantity * store.unit_price +
+    (fulfillment === "DELIVERY" ? quantity * store.delivery_fee : 0);
   return Number.isSafeInteger(total) && total <= MAX_ORDER_TOTAL ? total : null;
 }
 
@@ -250,6 +251,8 @@ export function OrderFlow() {
   const formErrors = form.formState.errors;
   const stepIndex = getStepIndex(step);
   const previewTotal = getOrderTotal(quantity, store, fulfillment);
+  const deliveryFeeTotal = fulfillment === "DELIVERY" ? quantity * store.delivery_fee : 0;
+  const gallonLabel = quantity === 1 ? "gallon" : "gallons";
 
   if (step === "complete" && createdOrder) {
     return (
@@ -414,11 +417,12 @@ export function OrderFlow() {
         <Card className="order-card">
           <h2 className="section-heading">Confirm delivery</h2>
           <p>
-            Delivery adds {formatPhp(store.delivery_fee)}. Do you want to continue with delivery?
+            Delivery adds {formatPhp(store.delivery_fee)} per gallon × {quantity} {gallonLabel}
+            {" "}({formatPhp(deliveryFeeTotal)} total). Do you want to continue?
           </p>
           <div className="order-actions order-actions--stacked">
             <Button onClick={() => setStep("review")} type="button">
-              Yes, add {formatPhp(store.delivery_fee)}
+              Yes, add {formatPhp(deliveryFeeTotal)}
             </Button>
             <Button
               onClick={() => {
@@ -451,8 +455,13 @@ export function OrderFlow() {
                 <dd>{formatPhp(store.unit_price)}</dd>
               </div>
               <div className="summary-row">
-                <dt>Delivery fee</dt>
-                <dd>{fulfillment === "DELIVERY" ? formatPhp(store.delivery_fee) : formatPhp(0)}</dd>
+                <dt>
+                  Delivery fee
+                  {fulfillment === "DELIVERY"
+                    ? ` (${quantity} ${gallonLabel} × ${formatPhp(store.delivery_fee)})`
+                    : ""}
+                </dt>
+                <dd>{formatPhp(deliveryFeeTotal)}</dd>
               </div>
               <div className="summary-row summary-row--total">
                 <dt>Total</dt>

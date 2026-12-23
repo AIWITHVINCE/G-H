@@ -8,31 +8,9 @@ import { Card } from "@/components/ui/card";
 import { StateMessage } from "@/components/ui/state-message";
 import { apiGet } from "@/lib/api-client";
 import { formatManilaDateTime, formatPhp } from "@/lib/formatters";
-import type { OrderStatus, TrackingOrder } from "@/types/api";
+import type { TrackingOrder } from "@/types/api";
 
 const trackingCodePattern = /^WRS-[A-Z0-9]{12}$/;
-const progressStatuses: Exclude<OrderStatus, "CANCELLED">[] = [
-  "PLACED",
-  "NOTICED",
-  "PROCESSING",
-  "READY",
-  "RECEIVED",
-];
-
-function getStatusLabel(status: OrderStatus, fulfillment: TrackingOrder["fulfillment"]): string {
-  if (status === "READY") {
-    return fulfillment === "DELIVERY" ? "Ready to Deliver" : "Ready for Pick-up";
-  }
-  const labels: Record<OrderStatus, string> = {
-    PLACED: "Order Placed",
-    NOTICED: "Order Noticed",
-    PROCESSING: "Processing",
-    READY: "Ready",
-    RECEIVED: "Received",
-    CANCELLED: "Cancelled",
-  };
-  return labels[status];
-}
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "The order status could not be loaded.";
@@ -116,16 +94,12 @@ export function TrackingView({ trackingCode }: { trackingCode: string }) {
     );
   }
 
-  const cancelled = order.status === "CANCELLED";
-  const currentStepIndex =
-    order.status === "CANCELLED" ? -1 : progressStatuses.indexOf(order.status);
-
   return (
     <section aria-labelledby="tracking-heading" className="order-panel">
       <div className="order-intro">
         <p className="eyebrow">Order tracking</p>
         <h1 className="order-heading" id="tracking-heading">
-          Your order status
+          Your order details
         </h1>
       </div>
 
@@ -156,48 +130,7 @@ export function TrackingView({ trackingCode }: { trackingCode: string }) {
             <dd>{formatManilaDateTime(order.created_at)}</dd>
           </div>
         </dl>
-        <p className={`order-status${cancelled ? " order-status--cancelled" : ""}`}>
-          Current status: <strong>{getStatusLabel(order.status, order.fulfillment)}</strong>
-        </p>
       </Card>
-
-      {cancelled ? (
-        <StateMessage
-          description="This order will not move through the remaining steps."
-          state="error"
-          title="This order was cancelled."
-        />
-      ) : (
-        <Card className="order-card">
-          <h2 className="section-heading">Progress</h2>
-          <ol aria-label="Order progress" className="tracking-progress">
-            {progressStatuses.map((status, index) => {
-              const isComplete = index < currentStepIndex;
-              const isCurrent = index === currentStepIndex;
-              const progressLabel = getStatusLabel(status, order.fulfillment);
-              return (
-                <li
-                  aria-current={isCurrent ? "step" : undefined}
-                  className={`tracking-progress__item${
-                    isComplete ? " tracking-progress__item--complete" : ""
-                  }${isCurrent ? " tracking-progress__item--current" : ""}`}
-                  key={status}
-                >
-                  <span aria-hidden="true" className="tracking-progress__marker">
-                    {index + 1}
-                  </span>
-                  <div className="tracking-progress__content">
-                    <span>{progressLabel}</span>
-                    <span className="tracking-progress__state">
-                      {isComplete ? "Complete" : isCurrent ? "Current status" : "Not yet"}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </Card>
-      )}
 
       <Card className="order-card tracking-note">
         <h2 className="section-heading">Note from the station</h2>

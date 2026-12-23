@@ -66,7 +66,6 @@ def track_order(
         delivery_fee=order.delivery_fee,
         total=order.total,
         fulfillment=order.fulfillment,
-        status=order.status,
         admin_note=order.admin_note,
         created_at=order.created_at,
     )

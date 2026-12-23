@@ -33,10 +33,10 @@ Use current stable versions. Check the official docs before using an API you are
    - Full name (required)
    - Purok (required)
    - Fulfillment: **Pick-up** or **Delivery**
-4. If **Delivery** is chosen, show: "Delivery adds ₱5. Do you want to continue with delivery?" with **Yes, add ₱5** and **No, I'll pick it up**.
+4. If **Delivery** is chosen, show the per-gallon delivery fee multiplied by the quantity, with **Yes, add [total delivery fee]** and **No, I'll pick it up**.
 5. Customer reviews the summary (quantity, price, delivery fee, total) and confirms. **Payment is cash only**, paid on delivery or at pick-up. Do not build online payment.
 6. Show a **tracking code** (e.g. `WRS-7K3M9Q`) and a link to the tracking page. Also remember the code on the device.
-7. The tracking page shows the progress steps and the admin's note.
+7. The tracking page shows the order summary and the admin's note, but no status progress.
 
 ### Order status
 
@@ -49,7 +49,7 @@ Use current stable versions. Check the official docs before using an API you are
 | `RECEIVED` | Received | Received |
 | `CANCELLED` | Cancelled | Cancelled |
 
-Status moves forward one step at a time. `CANCELLED` is allowed from any status before `RECEIVED`.
+Admins can move an order directly to any later status, but cannot move it backwards. `CANCELLED` is allowed from any status before `RECEIVED`; cancelled orders cannot be reopened.
 
 ## 4. Admin
 
@@ -70,7 +70,8 @@ Status moves forward one step at a time. `CANCELLED` is allowed from any status 
 3. **Orders**
    - All orders with name, purok, quantity, fulfillment, total, status, time
    - Search by name or tracking code; filter by status, purok, fulfillment
-   - Update the status and add a short note (max 200 characters) shown to the customer
+   - Mark delivery or pick-up as complete, cancel active orders, and add a short customer note
+   - The customer tracking page does not display internal order statuses
    - New orders appear without a manual refresh (poll every 15 seconds)
 4. **Archive:** archived orders with the days left before deletion, and a restore button
 5. **Expenses**
@@ -82,14 +83,14 @@ Status moves forward one step at a time. `CANCELLED` is allowed from any status 
    - Record counter sales for customers who do not order online
    - Calculate the total from the current container price and save that price with the sale
    - Review sales by month; void incorrect entries with a required reason
-7. **Settings:** price per container, delivery fee (default ₱5), store open/closed
+7. **Settings:** price per container, delivery fee per gallon (default ₱5), store open/closed
 
 ## 5. Business rules
 
 - The **server computes all prices and totals**. Never trust a total sent by the browser.
-- The delivery fee applies **once per order**.
+- The delivery fee is configured per gallon and multiplied by the order quantity. Pick-up orders have no delivery fee.
 - Store money as integers in centavos.
-- Copy the unit price and delivery fee onto each order, so later price changes do not alter old records.
+- Snapshot the unit price and calculated order delivery fee onto each order, so later price changes do not alter old records.
 - When an order becomes `RECEIVED`, write one row to the `sales` table.
 - Record counter sales in `walk_in_sales`, snapshotting the unit price and quantity. Voided walk-in sales remain in the record but do not count as income.
 - The dashboard combines income from `sales` and non-voided `walk_in_sales`.
@@ -103,11 +104,11 @@ Status moves forward one step at a time. `CANCELLED` is allowed from any status 
 | Table | Columns |
 |---|---|
 | `admins` | id, email (unique), password_hash, created_at |
-| `orders` | id, tracking_code (unique), full_name, purok, quantity, unit_price, delivery_fee, total, fulfillment, status, admin_note, created_at, updated_at, archived_at |
-| `sales` | id, order_id (unique, no foreign key), quantity, amount, delivery_fee, received_at |
+| `orders` | id, tracking_code (unique), full_name, purok, quantity, unit_price, order delivery_fee, total, fulfillment, status, admin_note, created_at, updated_at, archived_at |
+| `sales` | id, order_id (unique, no foreign key), quantity, amount, order delivery_fee, received_at |
 | `walk_in_sales` | id, quantity, unit_price, amount, sold_at, voided_at, void_reason |
 | `expenses` | id, category, amount, spent_on, description, created_at |
-| `settings` | single row: unit_price, delivery_fee, is_open |
+| `settings` | single row: unit_price per container, delivery_fee per gallon, is_open |
 
 Add indexes on `orders.status`, `orders.created_at`, `orders.archived_at`, `sales.received_at`, `walk_in_sales.sold_at`, and `expenses.spent_on`. Add check constraints for positive quantity and non-negative money.
 

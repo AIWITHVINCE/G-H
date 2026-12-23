@@ -32,7 +32,7 @@ def build_client(session: Session) -> TestClient:
 
 
 def test_public_order_prices_are_calculated_from_settings(session: Session) -> None:
-    session.add(Setting(id=1, unit_price=1200, delivery_fee=500, is_open=True))
+    session.add(Setting(id=1, unit_price=2500, delivery_fee=500, is_open=True))
     session.flush()
     client = build_client(session)
 
@@ -58,12 +58,13 @@ def test_public_order_prices_are_calculated_from_settings(session: Session) -> N
     app.dependency_overrides.clear()
 
     assert pickup.status_code == 201
-    assert pickup.json()["unit_price"] == 1200
+    assert pickup.json()["unit_price"] == 2500
     assert pickup.json()["delivery_fee"] == 0
-    assert pickup.json()["total"] == 2400
+    assert pickup.json()["total"] == 5000
     assert delivery.status_code == 201
-    assert delivery.json()["delivery_fee"] == 500
-    assert delivery.json()["total"] == 2900
+    assert delivery.json()["delivery_fee"] == 1000
+    assert delivery.json()["total"] == 6000
+    assert "status" not in delivery.json()
     assert len(delivery.json()["tracking_code"]) == 16
 
 
@@ -128,16 +129,27 @@ def test_admin_session_moves_order_and_records_one_sale(
 
     jump = client.patch(
         f"/api/admin/orders/{order_id}",
-        json={"status": "READY", "admin_note": "Skip steps"},
+        json={"status": "READY", "admin_note": "Ready for delivery"},
     )
-    assert jump.status_code == 409
+    assert jump.status_code == 200
 
-    for next_status in ("NOTICED", "PROCESSING", "READY", "RECEIVED"):
-        update = client.patch(
-            f"/api/admin/orders/{order_id}",
-            json={"status": next_status, "admin_note": f"Status: {next_status}"},
-        )
-        assert update.status_code == 200
+    backward = client.patch(
+        f"/api/admin/orders/{order_id}",
+        json={"status": "NOTICED", "admin_note": "Do not move backwards"},
+    )
+    assert backward.status_code == 409
+
+    received = client.patch(
+        f"/api/admin/orders/{order_id}",
+        json={"status": "RECEIVED", "admin_note": "Cash received"},
+    )
+    assert received.status_code == 200
+
+    cancelled_received = client.patch(
+        f"/api/admin/orders/{order_id}",
+        json={"status": "CANCELLED", "admin_note": "Too late to cancel"},
+    )
+    assert cancelled_received.status_code == 409
 
     repeated = client.patch(
         f"/api/admin/orders/{order_id}",
@@ -153,8 +165,9 @@ def test_admin_session_moves_order_and_records_one_sale(
 
     assert repeated.status_code == 200
     assert sale_count == 1
-    assert sales_amount == 2900
+    assert sales_amount == 3400
     assert tracked.status_code == 200
+    assert "status" not in tracked.json()
     assert tracked.json()["customer_name"] == "Maya S."
     assert tracked.json()["admin_note"] == "Cash received"
     assert "full_name" not in tracked.json()

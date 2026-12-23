@@ -25,7 +25,6 @@ class CreateOrderResponse(BaseModel):
     delivery_fee: int
     total: int
     fulfillment: Fulfillment
-    status: OrderStatus
     created_at: datetime
 
 
@@ -61,7 +60,6 @@ class TrackingOrderResponse(BaseModel):
     delivery_fee: int
     total: int
     fulfillment: Fulfillment
-    status: OrderStatus
     admin_note: str
     created_at: datetime
 

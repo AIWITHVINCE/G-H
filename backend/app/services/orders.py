@@ -22,11 +22,12 @@ from app.services.errors import ServiceError
 
 MAX_DATABASE_INTEGER = 2_147_483_647
 TRACKING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-NEXT_STATUS = {
-    OrderStatus.PLACED: OrderStatus.NOTICED,
-    OrderStatus.NOTICED: OrderStatus.PROCESSING,
-    OrderStatus.PROCESSING: OrderStatus.READY,
-    OrderStatus.READY: OrderStatus.RECEIVED,
+ORDER_STATUS_ORDER = {
+    OrderStatus.PLACED: 0,
+    OrderStatus.NOTICED: 1,
+    OrderStatus.PROCESSING: 2,
+    OrderStatus.READY: 3,
+    OrderStatus.RECEIVED: 4,
 }
 
 
@@ -46,7 +47,11 @@ def create_customer_order(session: Session, request: CreateOrderRequest) -> Orde
     if not settings.is_open:
         raise ServiceError(409, "The store is currently closed.")
 
-    delivery_fee = settings.delivery_fee if request.fulfillment == Fulfillment.DELIVERY else 0
+    delivery_fee = (
+        settings.delivery_fee * request.quantity
+        if request.fulfillment == Fulfillment.DELIVERY
+        else 0
+    )
     subtotal = settings.unit_price * request.quantity
     total = subtotal + delivery_fee
     if total > MAX_DATABASE_INTEGER:
@@ -112,18 +117,14 @@ def update_admin_order(
         raise ServiceError(404, "Order not found.")
 
     current_status = OrderStatus(order.status)
-    if (
-        status != current_status
-        and status != OrderStatus.CANCELLED
-        and NEXT_STATUS.get(current_status) != status
-    ):
-        raise ServiceError(409, "Order status must move forward one step at a time.")
-    if (
-        status == OrderStatus.CANCELLED
-        and status != current_status
-        and current_status == OrderStatus.RECEIVED
-    ):
-        raise ServiceError(409, "This order can no longer be cancelled.")
+    if status != current_status:
+        if current_status == OrderStatus.CANCELLED:
+            raise ServiceError(409, "Cancelled orders cannot be reopened.")
+        if status == OrderStatus.CANCELLED:
+            if current_status == OrderStatus.RECEIVED:
+                raise ServiceError(409, "This order can no longer be cancelled.")
+        elif ORDER_STATUS_ORDER[status] <= ORDER_STATUS_ORDER[current_status]:
+            raise ServiceError(409, "Order status cannot move backwards.")
 
     update_order_status(session, order, status.value, admin_note)
     if status == OrderStatus.RECEIVED and current_status != OrderStatus.RECEIVED:

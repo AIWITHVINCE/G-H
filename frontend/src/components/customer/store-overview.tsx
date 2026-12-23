@@ -132,7 +132,7 @@ export function StoreOverview() {
                       <dd>{formatPhp(store.unit_price)}</dd>
                     </div>
                     <div className="price-row">
-                      <dt>Delivery fee</dt>
+                      <dt>Delivery fee per gallon</dt>
                       <dd>{formatPhp(store.delivery_fee)}</dd>
                     </div>
                   </dl>
